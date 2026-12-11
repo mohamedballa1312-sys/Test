@@ -2,11 +2,14 @@
 # One-shot setup on a fresh Ubuntu 22.04/24.04 VM (4 vCPU / 8 GB RAM recommended).
 #   curl -fsSL https://raw.githubusercontent.com/mohamedballa1312-sys/Test/main/deploy/setup-server.sh | sudo bash -s -- [DOMAIN]
 # DOMAIN is optional: with it you get HTTPS (point the DNS A record to this server first); without it, HTTP on the IP.
+# Private repository: clone it first with a read-only deploy key, then run this script from the clone
+# (docs/06-deployment.md, "Private repository"), or pass REPO=git@github.com:<owner>/<repo>.git.
 set -euo pipefail
 DOMAIN="${1:-}"
-REPO="https://github.com/mohamedballa1312-sys/Test.git"
-BRANCH="main"
-APP_DIR="/opt/iqama-screener"
+REPO="${REPO:-https://github.com/mohamedballa1312-sys/Test.git}"
+BRANCH="${BRANCH:-main}"
+APP_DIR="${APP_DIR:-/opt/iqama-screener}"
+APP_UID=10001   # the containers run as this unprivileged user (Dockerfile, docker-compose.prod.yml)
 
 echo "==> Installing Docker"
 if ! command -v docker >/dev/null; then
@@ -43,7 +46,8 @@ IQAMA_MAX_FILES_PER_UPLOAD=200
 IQAMA_ENC_KEY=$ENC_KEY
 IQAMA_API_KEY=$API_KEY
 UI_USER=admin
-UI_PASSWORD_HASH=$UI_HASH
+# single quotes: the bcrypt hash contains '$', which docker compose would otherwise expand as variables
+UI_PASSWORD_HASH='$UI_HASH'
 # --- backups (P0-03): set BACKUP_AGE_RECIPIENT (age public key, preferred) or keep the generated passphrase;
 #     set BACKUP_REMOTE to an rclone remote (e.g. s3:my-bucket/iqama) for off-host copies
 BACKUP_PASSPHRASE=$BACKUP_PASSPHRASE
@@ -53,6 +57,17 @@ ENV
   chmod 600 .env
   echo "$UI_PASSWORD" > .ui_password && chmod 600 .ui_password
 fi
+
+# Repair installs made before the hash was quoted: an unquoted hash is mangled by docker compose and the login never works
+if grep -q '^UI_PASSWORD_HASH=\$' .env; then
+  echo "==> Quoting UI_PASSWORD_HASH in .env"
+  sed -i "s/^UI_PASSWORD_HASH=\(\\$.*\)$/UI_PASSWORD_HASH='\1'/" .env
+fi
+
+echo "==> Giving the app user write access to data/ and config/"
+# data/ (database, encrypted images, templates) and config/ (rules edited from the UI) are bind-mounted into
+# containers that run as uid $APP_UID; owned by root they are read-only to the app and the API cannot start.
+chown -R "$APP_UID:$APP_UID" data config
 
 echo "==> Installing the nightly backup job"
 APP_DIR="$APP_DIR" deploy/install-cron.sh

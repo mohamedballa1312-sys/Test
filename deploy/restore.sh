@@ -19,6 +19,7 @@ tar -C "$TMP" -xzf "$TMP/bundle.tgz"
 tar -C "$APP_DIR" -xzf "$TMP/payload.tgz"
 [ -f "$TMP/data/iqama.db" ] && cp "$TMP/data/iqama.db" data/iqama.db
 chmod 600 .env
+chown -R 10001:10001 data config   # the containers run as uid 10001 and must be able to write both
 if [ "${SKIP_DOCKER:-0}" = "1" ]; then echo "restored files from $SRC (SKIP_DOCKER=1: stack not started)"; exit 0; fi
 docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d
 echo "restored from $SRC; waiting for health..."

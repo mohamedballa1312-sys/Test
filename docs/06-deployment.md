@@ -48,6 +48,22 @@ curl -fsSL https://raw.githubusercontent.com/mohamedballa1312-sys/Test/main/depl
  API docs : /docs
 ```
 
+### 3أ. إذا كان المستودع خاصاً (موصى به)
+
+أمر `curl` أعلاه يعمل فقط والمستودع عام. بعد جعله خاصاً، امنح الخادم **مفتاح نشر للقراءة فقط** ثم شغّل السكربت من النسخة المحلية:
+
+```bash
+sudo ssh-keygen -t ed25519 -N "" -f /root/.ssh/id_ed25519 -C iqama-pilot
+sudo cat /root/.ssh/id_ed25519.pub
+```
+انسخ المفتاح المطبوع إلى GitHub: المستودع ← **Settings → Deploy keys → Add deploy key** (اترك «Allow write access» غير مفعّل). ثم:
+```bash
+sudo ssh -o StrictHostKeyChecking=accept-new -T git@github.com   # رسالة ترحيب = المفتاح يعمل
+sudo git clone git@github.com:mohamedballa1312-sys/Test.git /opt/iqama-screener
+sudo bash /opt/iqama-screener/deploy/setup-server.sh iqama.company.com
+```
+التحديثات لاحقاً بـ `git pull` تعمل بالمفتاح نفسه.
+
 ## 4. أول استخدام
 1. افتح الرابط وأدخل `admin` وكلمة المرور.
 2. صفحة **Rules → Permit template**: ارفع نموذج Word لطلب التصريح.
@@ -90,3 +106,5 @@ cat .ui_password                                                  # كلمة م�
 | HTTPS لا يعمل | سجل DNS لم ينتشر بعد، أو المنفذ 80/443 مغلق في لوحة المزوّد |
 | بطء المعالجة (> 60 ث/بطاقة) | الخادم أصغر من 4 vCPU؛ أو خفّض `IQAMA_WORKERS` إلى 1 |
 | نسيت كلمة المرور | `cat /opt/iqama-screener/.ui_password` |
+| كلمة المرور الصحيحة مرفوضة (تثبيت قبل 2026-12-11) | أعد تشغيل `setup-server.sh`: يضع بصمة كلمة المرور بين علامتي اقتباس في `.env`، ثم `docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d` |
+| الـ API لا يقلع: `Permission denied` على `/srv/data` | `sudo chown -R 10001:10001 /opt/iqama-screener/data /opt/iqama-screener/config` (السكربت يفعلها تلقائياً) |
